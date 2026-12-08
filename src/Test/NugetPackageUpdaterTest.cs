@@ -28,6 +28,11 @@ public class NugetPackageUpdaterTest {
         = new(nameof(NugetPackageUpdaterTest), "PakledConsumer");
     private const string _pakledConsumerHeadTipSha = "ef319b5641a7a6f4dc59e47e8294bfdd2d48e465"; // Before Pakled update
     private const string _pakledVersion = "2.4.2620.948"; // Before Pakled update
+
+    private static readonly TestTargetFolder _dotNetEfToyTarget
+        = new(nameof(NugetPackageUpdaterTest), "DotNetEfToy");
+    private const string _dotNetEfToyHeadTipSha = "6af3165cd768af3a04ca82350a09b62939e407ff"; // At the crossroads
+
     private static IContainer _container;
 
     [ClassInitialize]
@@ -43,11 +48,16 @@ public class NugetPackageUpdaterTest {
         var errorsAndInfos = new ErrorsAndInfos();
         gitUtilities.Clone(url, "master", _pakledConsumerTarget.Folder(), new CloneOptions { BranchName = "master" }, true, errorsAndInfos);
         Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
+        _dotNetEfToyTarget.Delete();
+        url = "https://github.com/aspenlaub/" + _dotNetEfToyTarget.SolutionId + ".git";
+        gitUtilities.Clone(url, "master", _dotNetEfToyTarget.Folder(), new CloneOptions { BranchName = "master" }, true, errorsAndInfos);
+        Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
     }
 
     [TestCleanup]
     public void TestCleanup() {
         _pakledConsumerTarget.Delete();
+        _dotNetEfToyTarget.Delete();
     }
 
     [TestMethod]
@@ -61,7 +71,26 @@ public class NugetPackageUpdaterTest {
             bool yesNo = await NugetUpdateOpportunitiesAsync(_pakledConsumerTarget, errorsAndInfos);
             Assert.IsTrue(yesNo);
             Assert.Contains(i => i.Contains($"package Pakled from {_pakledVersion}"), errorsAndInfos.Infos);
-            IPackageUpdateOpportunity packageUpdateOpportunity = await EntityFrameworkNugetUpdateOpportunitiesAsync(errorsAndInfos);
+            IPackageUpdateOpportunity packageUpdateOpportunity = await EntityFrameworkNugetUpdateOpportunitiesAsync(_pakledConsumerTarget,
+                false, errorsAndInfos);
+            Assert.IsFalse(packageUpdateOpportunity.YesNo);
+            Assert.IsTrue(string.IsNullOrEmpty(packageUpdateOpportunity.PotentialMigrationId));
+        }
+    }
+
+    [TestMethod]
+    public async Task CannotGoAcrossMajorEntityFrameworkVersions() {
+        ISimpleLogger simpleLogger = _container.Resolve<ISimpleLogger>();
+        using (simpleLogger.BeginScope(SimpleLoggingScopeId.Create(nameof(CannotGoAcrossMajorEntityFrameworkVersions)))) {
+            IGitUtilities gitUtilities = _container.Resolve<IGitUtilities>();
+            var errorsAndInfos = new ErrorsAndInfos();
+            gitUtilities.Reset(_dotNetEfToyTarget.Folder(), _dotNetEfToyHeadTipSha, errorsAndInfos);
+            Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
+            bool yesNo = await NugetUpdateOpportunitiesAsync(_dotNetEfToyTarget, errorsAndInfos);
+            Assert.IsFalse(yesNo);
+            IPackageUpdateOpportunity packageUpdateOpportunity = await EntityFrameworkNugetUpdateOpportunitiesAsync(_dotNetEfToyTarget,
+                true, errorsAndInfos);
+            Assert.IsTrue(errorsAndInfos.AnyErrors());
             Assert.IsFalse(packageUpdateOpportunity.YesNo);
             Assert.IsTrue(string.IsNullOrEmpty(packageUpdateOpportunity.PotentialMigrationId));
         }
@@ -148,7 +177,7 @@ public class NugetPackageUpdaterTest {
         }
     }
 
-    private async Task<bool> NugetUpdateOpportunitiesAsync(ITestTargetFolder target, IErrorsAndInfos errorsAndInfos) {
+    private static async Task<bool> NugetUpdateOpportunitiesAsync(ITestTargetFolder target, IErrorsAndInfos errorsAndInfos) {
         INugetPackageUpdater sut = _container.Resolve<INugetPackageUpdater>();
         bool yesNo = await sut.AreThereNugetUpdateOpportunitiesAsync(
             target.Folder(), "master", errorsAndInfos);
@@ -159,11 +188,14 @@ public class NugetPackageUpdaterTest {
         return yesNo && yesNo2;
     }
 
-    private async Task<IPackageUpdateOpportunity> EntityFrameworkNugetUpdateOpportunitiesAsync(IErrorsAndInfos errorsAndInfos) {
+    private static async Task<IPackageUpdateOpportunity> EntityFrameworkNugetUpdateOpportunitiesAsync(ITestTargetFolder target,
+            bool mayFail, IErrorsAndInfos errorsAndInfos) {
         INugetPackageUpdater sut = _container.Resolve<INugetPackageUpdater>();
         IPackageUpdateOpportunity packageUpdateOpportunity = await sut.AreThereEntityFrameworkNugetUpdateOpportunitiesAsync(
-            _pakledConsumerTarget.Folder(), "master", errorsAndInfos);
-        Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
+            target.Folder(), "master", errorsAndInfos);
+        if (!mayFail) {
+            Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
+        }
         return packageUpdateOpportunity;
     }
 
@@ -175,11 +207,11 @@ public class NugetPackageUpdaterTest {
         return yesNoInconclusive;
     }
 
-    private void MakeCsChange() {
+    private static void MakeCsChange() {
         File.WriteAllText(_pakledConsumerTarget.FullName() + @"\src\Cs.cs", "Cs.cs");
     }
 
-    private void MakeCsProjAndConfigChange() {
+    private static void MakeCsProjAndConfigChange() {
         File.WriteAllText(_pakledConsumerTarget.FullName() + @"\src\CsProj.csproj", "CsProj.csproj");
         File.WriteAllText(_pakledConsumerTarget.FullName() + @"\src\Config.config", "Config.config");
     }

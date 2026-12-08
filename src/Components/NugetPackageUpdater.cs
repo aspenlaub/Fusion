@@ -371,9 +371,12 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
 
         if (entityFrameworkUpdatesOnly) {
             IPackageSearchMetadata firstPackage = remotePackages.First();
-            remotePackages = [.. remotePackages.Where(p => p.Identity.Version.Major == version.Major)];
+            remotePackages = [.. remotePackages.Where(p
+                => p.Identity.Version.Major == version.Major
+                && p.Identity.Version.Version > version)];
             if (remotePackages.Count == 0) {
                 errorsAndInfos.Errors.Add($"Manual package updated needed for {firstPackage.Identity.Id}");
+                return null;
             }
         }
 
