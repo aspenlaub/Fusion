@@ -184,7 +184,14 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
                         projectErrorsAndInfos, projectReducedErrorsAndInfos, methodNamesFromStack);
                 KeyValuePair<string, string> dependencyIdAndVersion = dependencyIdsAndVersions.First(d => d.Key == id);
                 var version = Version.Parse(dependencyIdAndVersion.Value);
-                Version latestRemotePackageVersion = await IdentifyLatestRemotePackageVersion(nugetFeedIds, entityFrameworkOnly, id, version);
+                var remoteErrorsAndInfos = new ErrorsAndInfos();
+                Version latestRemotePackageVersion = await IdentifyLatestRemotePackageVersion(nugetFeedIds, entityFrameworkOnly, id, version,
+                    remoteErrorsAndInfos);
+                if (remoteErrorsAndInfos.AnyErrors()) {
+                    projectErrorsAndInfos.Errors.AddRange(remoteErrorsAndInfos.Errors);
+                    projectReducedErrorsAndInfos.Errors.AddRange(remoteErrorsAndInfos.Errors);
+                    continue;
+                }
                 if (latestRemotePackageVersion == null) {
                     continue;
                 }
@@ -323,7 +330,11 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
                 continue;
             }
 
-            Version latestRemotePackageVersion = await IdentifyLatestRemotePackageVersion(nugetFeedIds, entityFrameworkUpdatesOnly, id, version);
+            Version latestRemotePackageVersion = await IdentifyLatestRemotePackageVersion(nugetFeedIds, entityFrameworkUpdatesOnly, id, version,
+                errorsAndInfos);
+            if (errorsAndInfos.AnyErrors()) {
+                continue;
+            }
             if (latestRemotePackageVersion == null) {
                 continue;
             }
@@ -340,7 +351,7 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
     }
 
     private async Task<Version> IdentifyLatestRemotePackageVersion(IEnumerable<string> nugetFeedIds,
-        bool entityFrameworkUpdatesOnly, string id, Version version) {
+            bool entityFrameworkUpdatesOnly, string id, Version version, IErrorsAndInfos errorsAndInfos) {
         IList<IPackageSearchMetadata> remotePackages = null;
         foreach (string nugetFeedId in nugetFeedIds) {
             var listingErrorsAndInfos = new ErrorsAndInfos();
@@ -359,7 +370,11 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
         }
 
         if (entityFrameworkUpdatesOnly) {
+            IPackageSearchMetadata firstPackage = remotePackages.First();
             remotePackages = [.. remotePackages.Where(p => p.Identity.Version.Major == version.Major)];
+            if (remotePackages.Count == 0) {
+                errorsAndInfos.Errors.Add($"Manual package updated needed for {firstPackage.Identity.Id}");
+            }
         }
 
         Version latestRemotePackageVersion = remotePackages.Max(p => p.Identity.Version.Version);
