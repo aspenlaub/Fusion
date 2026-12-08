@@ -46,7 +46,7 @@ public class TargetFrameworkUpdater(IGitUtilities gitUtilities, IProjectFactory 
             errorsAndInfos.Errors.Add($"Could not determine installed target frameworks: {ex.Message}");
         }
 
-        return [.. installedTargetFrameworks.OrderByDescending(ExtractMajorVersionNumber)];
+        return [.. installedTargetFrameworks.Distinct().OrderByDescending(ExtractMajorVersionNumber)];
     }
 
 

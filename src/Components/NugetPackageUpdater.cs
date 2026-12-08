@@ -369,18 +369,19 @@ public class NugetPackageUpdater(IGitUtilities gitUtilities, IProcessRunner proc
             return null;
         }
 
+        Version latestRemotePackageVersion = remotePackages.Max(p => p.Identity.Version.Version);
         if (entityFrameworkUpdatesOnly) {
-            IPackageSearchMetadata firstPackage = remotePackages.First();
+            IPackageSearchMetadata latestPackage = remotePackages.First(p => latestRemotePackageVersion == p.Identity.Version.Version);
             remotePackages = [.. remotePackages.Where(p
                 => p.Identity.Version.Major == version.Major
                 && p.Identity.Version.Version > version)];
-            if (remotePackages.Count == 0) {
-                errorsAndInfos.Errors.Add($"Manual package updated needed for {firstPackage.Identity.Id}");
+            if (remotePackages.Count == 0 && version.Major + 2 >= latestPackage.Identity.Version.Major) {
+                errorsAndInfos.Errors.Add($"Manual package updated needed for {latestPackage.Identity.Id}");
                 return null;
             }
         }
 
-        Version latestRemotePackageVersion = remotePackages.Max(p => p.Identity.Version.Version);
+        latestRemotePackageVersion = remotePackages.Max(p => p.Identity.Version.Version);
         if (latestRemotePackageVersion <= version) {
             return null;
         }
