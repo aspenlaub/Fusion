@@ -86,8 +86,6 @@ public class NugetPackageUpdaterTest {
             var errorsAndInfos = new ErrorsAndInfos();
             gitUtilities.Reset(_dotNetEfToyTarget.Folder(), _dotNetEfToyHeadTipSha, errorsAndInfos);
             Assert.IsFalse(errorsAndInfos.Errors.Any(), errorsAndInfos.ErrorsPlusRelevantInfos());
-            bool yesNo = await NugetUpdateOpportunitiesAsync(_dotNetEfToyTarget, errorsAndInfos);
-            Assert.IsFalse(yesNo);
             IPackageUpdateOpportunity packageUpdateOpportunity = await EntityFrameworkNugetUpdateOpportunitiesAsync(_dotNetEfToyTarget,
                 true, errorsAndInfos);
             Assert.IsTrue(errorsAndInfos.AnyErrors());

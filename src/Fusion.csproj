@@ -50,6 +50,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Nuclide" Version="2.0.2694.676" />
+    <PackageReference Include="Nuclide" Version="2.0.2694.1393" />
   </ItemGroup>
 </Project>
